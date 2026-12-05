@@ -11,4 +11,5 @@
 #pragma once
 
 #define GAME_VERSIONS(X)                                      \
-    X("1.9.0", "cd57b23fa4bbad65", 1, 41062, 15129626830ull)
+    X("1.9.0", "cd57b23fa4bbad65", 1, 41062, 15129626830ull)  \
+    X("1.6.0", "8e9978d50bdd20b4", 1, 0, 0ull)

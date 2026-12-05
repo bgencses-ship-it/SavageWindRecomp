@@ -320,9 +320,12 @@ def _reopen_options(gen, ret):
 
 def _opt_rows(gen, a):
     # createRows (Options vtable +0x2f0): the runtime installs the row list of the page about to be shown
-    assert _word(gen, a) == _sub_sp(0xc0), hex(_word(gen, a))
-    return ('{ extern void rt_opt_rows(void); rt_opt_rows(); c->sp -= 0xc0; }'
-            f'  /* {a:#x}: sub sp, sp, #0xc0 (Options: build rows) */')
+    w = _word(gen, a)
+    n = 0xc0 if w == _sub_sp(0xc0) else 0xd0 if w == _sub_sp(0xd0) else None
+    assert n is not None, hex(w)
+    return ('{ extern void rt_opt_rows(void); rt_opt_rows(); '
+            f'c->sp -= {n:#x}; }}'
+            f'  /* {a:#x}: sub sp, sp, #{n:#x} (Options: build rows) */')
 
 
 def _opt_flag_type(gen, a):
@@ -337,25 +340,42 @@ def _opt_flag_type(gen, a):
 
 def _opt_read(gen, a):
     # row value read (x0 = row): fills +0x54 bool, +0x58 value, +0x5c max, +0x60 min, +0x64 button state
-    assert _word(gen, a) == 0xa9bd7bfd, hex(_word(gen, a))  # stp x29, x30, [sp, #-0x30]!
-    return ('{ extern int rt_opt_read(uint64_t); if (rt_opt_read(c->x[0])) return; '
-            'uint64_t ea = c->sp - 0x30; ST64(ea, c->x[29]); ST64(ea + 8, c->x[30]); c->sp = ea; }'
-            f'  /* {a:#x}: stp x29, x30, [sp, #-0x30]! (Options: read value) */')
+    w = _word(gen, a)
+    if w == 0xa9bd7bfd:  # stp x29, x30, [sp, #-0x30]!
+        return ('{ extern int rt_opt_read(uint64_t); if (rt_opt_read(c->x[0])) return; '
+                'uint64_t ea = c->sp - 0x30; ST64(ea, c->x[29]); ST64(ea + 8, c->x[30]); c->sp = ea; }'
+                f'  /* {a:#x}: stp x29, x30, [sp, #-0x30]! (Options: read value) */')
+    assert w == _sub_sp(0x60), hex(w)
+    return ('{ extern int rt_opt_read(uint64_t); if (rt_opt_read(c->x[0])) return; c->sp -= 0x60; }'
+            f'  /* {a:#x}: sub sp, sp, #0x60 (Options: read value) */')
 
 
 def _opt_store(gen, a):
     # row value store (x0 = row)
-    assert _word(gen, a) & 0x9f00001f == 0x90000008, hex(_word(gen, a))  # adrp x8, <the option table's page>
-    page = adrp_page(_word(gen, a), a)
-    return (f'{{ extern int rt_opt_store(uint64_t); if (rt_opt_store(c->x[0])) return; c->x[8] = {page:#x}ull; }}'
-            f'  /* {a:#x}: adrp x8, {page:#x} (Options: store value) */')
+    w = _word(gen, a)
+    if w & 0x9f00001f == 0x90000008:  # adrp x8, <the option table's page>
+        page = adrp_page(w, a)
+        return (f'{{ extern int rt_opt_store(uint64_t); if (rt_opt_store(c->x[0])) return; c->x[8] = {page:#x}ull; }}'
+                f'  /* {a:#x}: adrp x8, {page:#x} (Options: store value) */')
+    assert w == 0xf81d0ff5, hex(w)  # str x21, [sp, #-0x30]!
+    return ('{ extern int rt_opt_store(uint64_t); if (rt_opt_store(c->x[0])) return; '
+            'uint64_t ea = c->sp - 0x30; ST64(ea, c->x[21]); c->sp = ea; }'
+            f'  /* {a:#x}: str x21, [sp, #-0x30]! (Options: store value) */')
 
 
 def _opt_reset(gen, a):
     # row reset to the default (x0 = row), from "reset to defaults" (X)
-    assert _word(gen, a) == 0xb9406808, hex(_word(gen, a))  # ldr w8, [x0, #0x68]
-    return ('{ extern int rt_opt_reset(uint64_t); if (rt_opt_reset(c->x[0])) return; c->x[8] = LD32(c->x[0] + 0x68); }'
-            f'  /* {a:#x}: ldr w8, [x0, #0x68] (Options: reset value) */')
+    w = _word(gen, a)
+    if w == 0xb9406808:  # ldr w8, [x0, #0x68]
+        return ('{ extern int rt_opt_reset(uint64_t); if (rt_opt_reset(c->x[0])) return; c->x[8] = LD32(c->x[0] + 0x68); }'
+                f'  /* {a:#x}: ldr w8, [x0, #0x68] (Options: reset value) */')
+    assert w == 0xb940698c, hex(w)  # 1.6.0: ldr w12, [x12, #0x68] (inlined in opt_update)
+    bw = _word(gen, a + 0xc)
+    assert bw & 0xff00001f in (0x54000001, 0x3500000c), hex(bw)
+    skip = a + 0xc + sext((bw >> 5) & 0x7ffff, 19) * 4
+    return (f'{{ extern int rt_opt_reset(uint64_t); if (rt_opt_reset(c->x[12])) goto L_{skip:x}; '
+            'c->x[12] = LD32(c->x[12] + 0x68); }'
+            f'  /* {a:#x}: ldr w12, [x12, #0x68] (Options: reset value) */')
 
 
 def _opt_msg(gen, a):
@@ -370,26 +390,43 @@ def _opt_msg(gen, a):
 def _opt_decide(gen, a):
     # A on a row (x0 = row). 1: close the screen (a page change; the menu that opened it opens it again), 2: done,
     # 3: ask whether to quit
-    assert _word(gen, a) == _sub_sp(0x30), hex(_word(gen, a))
+    w = _word(gen, a)
     close = _fn(gen, 'screen_close')
-    return ('{ extern int rt_opt_decide(uint64_t); int r = rt_opt_decide(c->x[0]); '
-            f'if (r == 1) {{ extern void {close}(Cpu *); c->x[0] = LD64(c->x[0]); c->x[1] = 0xffffffffull; '
-            f'c->x[30] = {a + 4:#x}ull; {close}(c); return; }} '
-            f'if (r == 3) {_quit_dialog(gen, a + 4, "LD64(c->x[0])")} '
-            'if (r) return; c->sp -= 0x30; }'
-            f'  /* {a:#x}: sub sp, sp, #0x30 (Options: decide) */')
+    if w == _sub_sp(0x30):
+        return ('{ extern int rt_opt_decide(uint64_t); int r = rt_opt_decide(c->x[0]); '
+                f'if (r == 1) {{ extern void {close}(Cpu *); c->x[0] = LD64(c->x[0]); c->x[1] = 0xffffffffull; '
+                f'c->x[30] = {a + 4:#x}ull; {close}(c); return; }} '
+                f'if (r == 3) {_quit_dialog(gen, a + 4, "LD64(c->x[0])")} '
+                'if (r) return; c->sp -= 0x30; }'
+                f'  /* {a:#x}: sub sp, sp, #0x30 (Options: decide) */')
+    assert w == 0x321c07eb, hex(w)  # 1.6.0: mov w11, #0x30 (after prologue with row in x19)
+    assert _word(gen, a - 0x14) == _sub_sp(0x30), hex(_word(gen, a - 0x14))
+    assert _word(gen, a - 0x10) == 0xa9014ff4, hex(_word(gen, a - 0x10))
+    assert _word(gen, a - 0xc) == 0xa9027bfd, hex(_word(gen, a - 0xc))
+    assert _word(gen, a - 4) == 0xf86b79d3, hex(_word(gen, a - 4))
+    return ('{ extern int rt_opt_decide(uint64_t); int r = rt_opt_decide(c->x[19]); '
+            'if (r) { uint64_t scr = LD64(c->x[19]); '
+            f'if (r == 1) {{ extern void {close}(Cpu *); c->x[0] = scr; c->x[1] = 0xffffffffull; '
+            f'c->x[30] = {a + 4:#x}ull; {close}(c); }} '
+            f'else if (r == 3) {_quit_dialog(gen, a + 4, "scr")} '
+            'c->x[20] = LD64(c->sp + 0x10); c->x[19] = LD64(c->sp + 0x18); '
+            'c->x[29] = LD64(c->sp + 0x20); c->x[30] = LD64(c->sp + 0x28); c->sp += 0x30; return; } '
+            'c->x[11] = 0x30; }'
+            f'  /* {a:#x}: mov w11, #0x30 (Options: decide) */')
 
 
 def _opt_tick(gen, a):
     # Options update (x0 = screen): the runtime may ask for one row to be redrawn (a binding changed); 1: skip the
     # update (the quit question is up: the screen's own dialog handling would take its answer)
-    assert _word(gen, a) == _sub_sp(0x40), hex(_word(gen, a))
+    w = _word(gen, a)
+    n = 0x40 if w == _sub_sp(0x40) else 0xc0 if w == _sub_sp(0xc0) else None
+    assert n is not None, hex(w)
     redraw = _fn(gen, 'opt_row_redraw')
     return ('{ extern uint64_t rt_opt_tick(uint64_t); uint64_t row = rt_opt_tick(c->x[0]); if (row == 1) return; '
             f'if (row) {{ extern void {redraw}(Cpu *); uint64_t s0 = c->x[0], s30 = c->x[30]; '
             f'c->x[0] = row; c->x[1] = 0; c->x[30] = {a + 4:#x}ull; {redraw}(c); c->x[0] = s0; c->x[30] = s30; }} '
-            'c->sp -= 0x40; }'
-            f'  /* {a:#x}: sub sp, sp, #0x40 (Options: update) */')
+            f'c->sp -= {n:#x}; }}'
+            f'  /* {a:#x}: sub sp, sp, #{n:#x} (Options: update) */')
 
 
 # Dual native binding cells: only emitted when the entire strict optional group matched.
@@ -433,23 +470,34 @@ def _opt_two_horizontal(gen, a):
 
 def _opt_back(gen, a):
     # B on the screen: it closes (after the save); on one of Savage Wind's pages it opens again on the first page
-    assert _word(gen, a) >> 26 == 0x25, hex(_word(gen, a))  # bl screen_back
-    t, fn = gen.sites['screen_back'], _fn(gen, 'screen_back')
-    return (f'{{ extern void rt_opt_back(void); rt_opt_back(); extern void {fn}(Cpu *); '
-            f'c->x[30] = {a + 4:#x}ull; {fn}(c); }}'
-            f'  /* {a:#x}: bl {t:#x} (Options: back) */')
+    w = _word(gen, a)
+    if w >> 26 == 0x25:  # bl screen_back
+        t, fn = gen.sites['screen_back'], _fn(gen, 'screen_back')
+        return (f'{{ extern void rt_opt_back(void); rt_opt_back(); extern void {fn}(Cpu *); '
+                f'c->x[30] = {a + 4:#x}ull; {fn}(c); }}'
+                f'  /* {a:#x}: bl {t:#x} (Options: back) */')
+    assert w == 0xf9401e68, hex(w)  # 1.6.0: ldr x8, [x19, #0x38]
+    return ('{ extern void rt_opt_back(void); rt_opt_back(); c->x[8] = LD64(c->x[19] + 0x38); }'
+            f'  /* {a:#x}: ldr x8, [x19, #0x38] (Options: back) */')
 
 
 def _title_tick(gen, a):
     # The title screen menu's update (screen 1, x0 = menu). While its Options button is active ([title_options_state]
     # == 0x6a; 1.8.2 +0x363c) it waits for the Options screen (id 0x34) to go away; after a page change the runtime
     # opens it again first. The quit question's answer is read here too.
-    assert _word(gen, a) == 0xa9bb7bfd, hex(_word(gen, a))  # stp x29, x30, [sp, #-0x50]!
+    w = _word(gen, a)
+    if w == 0xa9bb7bfd:  # stp x29, x30, [sp, #-0x50]!
+        return ('{ extern int rt_opt_title_tick(uint64_t); '
+                f'if (rt_opt_title_tick(c->x[0])) {{ uint64_t s0 = c->x[0], s30 = c->x[30]; {_reopen_options(gen, a + 4)} '
+                'c->x[0] = s0; c->x[30] = s30; } '
+                'uint64_t ea = c->sp - 0x50; ST64(ea, c->x[29]); ST64(ea + 8, c->x[30]); c->sp = ea; }'
+                f'  /* {a:#x}: stp x29, x30, [sp, #-0x50]! (title menu: update) */')
+    assert w == 0xa9ba6ffc, hex(w)  # stp x28, x27, [sp, #-0x60]!
     return ('{ extern int rt_opt_title_tick(uint64_t); '
             f'if (rt_opt_title_tick(c->x[0])) {{ uint64_t s0 = c->x[0], s30 = c->x[30]; {_reopen_options(gen, a + 4)} '
             'c->x[0] = s0; c->x[30] = s30; } '
-            'uint64_t ea = c->sp - 0x50; ST64(ea, c->x[29]); ST64(ea + 8, c->x[30]); c->sp = ea; }'
-            f'  /* {a:#x}: stp x29, x30, [sp, #-0x50]! (title menu: update) */')
+            'uint64_t ea = c->sp - 0x60; ST64(ea, c->x[28]); ST64(ea + 8, c->x[27]); c->sp = ea; }'
+            f'  /* {a:#x}: stp x28, x27, [sp, #-0x60]! (title menu: update) */')
 
 
 def _title_event(gen, a):
@@ -460,16 +508,24 @@ def _title_event(gen, a):
     # title_options_state - 3 set it is New Game (#1259: Master Mode's New Game opened Savage Wind's menu). The handler
     # asks the same function first thing, so it is asked here too and the runtime is told.
     assert _word(gen, a) == _sub_sp(0x60), hex(_word(gen, a))
+    state = gen.sites['title_options_state']
     bl = a + 0x1c
     w = _word(gen, bl)
-    assert w >> 26 == 0x25, hex(w)  # bl (the Master Mode check)
-    off = w & 0x3ffffff
-    t = bl + ((off - (1 << 26)) if off & (1 << 25) else off) * 4
-    state = gen.sites['title_options_state']
-    return ('{ uint64_t s0 = c->x[0], s1 = c->x[1], s30 = c->x[30]; '
-            f'extern void f_{t:x}(Cpu *); c->x[30] = {a:#x}ull; f_{t:x}(c); '
-            'int other = (int)(c->x[0] & 1); c->x[0] = s0; c->x[1] = s1; c->x[30] = s30; '
-            f'other |= LD8(c->x[0] + {state - 3:#x}) != 0; '
+    if w >> 26 == 0x25:  # bl (the Master Mode check)
+        off = w & 0x3ffffff
+        t = bl + ((off - (1 << 26)) if off & (1 << 25) else off) * 4
+        return ('{ uint64_t s0 = c->x[0], s1 = c->x[1], s30 = c->x[30]; '
+                f'extern void f_{t:x}(Cpu *); c->x[30] = {a:#x}ull; f_{t:x}(c); '
+                'int other = (int)(c->x[0] & 1); c->x[0] = s0; c->x[1] = s1; c->x[30] = s30; '
+                f'other |= LD8(c->x[0] + {state - 3:#x}) != 0; '
+                'extern int rt_title_event(uint32_t, int); int r = rt_title_event(LD32(c->x[1] + 0x44), other); '
+                f'if (r == 1) {{ {_quit_dialog(gen, a + 4, "c->x[0]")} return; }} '
+                'if (r == 2) return; '
+                'c->sp -= 0x60; }'
+                f'  /* {a:#x}: sub sp, sp, #0x60 (title menu: button) */')
+    assert _word(gen, a + 0x14) & 0x9f00001f == 0x90000016, hex(_word(gen, a + 0x14))
+    assert _word(gen, a + 0x18) == 0xb9404435, hex(_word(gen, a + 0x18))
+    return (f'{{ int other = LD8(c->x[0] + {state - 3:#x}) != 0; '
             'extern int rt_title_event(uint32_t, int); int r = rt_title_event(LD32(c->x[1] + 0x44), other); '
             f'if (r == 1) {{ {_quit_dialog(gen, a + 4, "c->x[0]")} return; }} '
             'if (r == 2) return; '
@@ -480,12 +536,23 @@ def _title_event(gen, a):
 def _title_msg(gen, a):
     # Message lookup (x0 = message file, x1 = label, x2 = {char16_t *, u32 length}): the title menu's file
     # (LayoutMsg/Title_00, title_msg_file) gives "0003" (amiibo settings) as Quit
-    assert _word(gen, a) == _sub_sp(0x40), hex(_word(gen, a))
+    w = _word(gen, a)
     title = gen.sites['title_msg_file']
+    if w == _sub_sp(0x40):
+        return ('{ extern int rt_title_msg(uint64_t, uint64_t); '
+                f'if (c->x[0] == {title:#x}ull && rt_title_msg(c->x[1], c->x[2])) {{ c->x[0] = 0; return; }} '
+                'c->sp -= 0x40; }'
+                f'  /* {a:#x}: sub sp, sp, #0x40 (message lookup) */')
+    assert w == 0xf81c0ff7, hex(w)  # str x23, [sp, #-0x40]!
+    opt = gen.sites.get('opt_msg_file')
+    opt_chk = (f'extern int rt_opt_msg_label(uint64_t, uint64_t); '
+               f'if (c->x[0] == {opt:#x}ull && rt_opt_msg_label(c->x[1], c->x[2])) {{ c->x[0] = 0; return; }} '
+               if opt else '')
     return ('{ extern int rt_title_msg(uint64_t, uint64_t); '
             f'if (c->x[0] == {title:#x}ull && rt_title_msg(c->x[1], c->x[2])) {{ c->x[0] = 0; return; }} '
-            'c->sp -= 0x40; }'
-            f'  /* {a:#x}: sub sp, sp, #0x40 (message lookup) */')
+            f'{opt_chk}'
+            'uint64_t ea = c->sp - 0x40; ST64(ea, c->x[23]); c->sp = ea; }'
+            f'  /* {a:#x}: str x23, [sp, #-0x40]! (message lookup) */')
 
 
 def _msg_find(gen, a):
@@ -530,21 +597,34 @@ def _pause_button(gen, a):
 def _pause_option_state(gen, a):
     # The pause menu System page's Options state update (x0 = page): it leaves the state once the screen reports
     # closed. During a page change it waits instead, then opens it again.
-    assert _word(gen, a) == 0xa9be7bfd, hex(_word(gen, a))  # stp x29, x30, [sp, #-0x20]!
+    w = _word(gen, a)
+    if w == 0xa9be7bfd:  # stp x29, x30, [sp, #-0x20]!
+        return ('{ extern int rt_opt_pause_tick(void); int r = rt_opt_pause_tick(); '
+                f'if (r == 1) {_reopen_options(gen, a + 4)} '
+                'if (r) return; '
+                'uint64_t ea = c->sp - 0x20; ST64(ea, c->x[29]); ST64(ea + 8, c->x[30]); c->sp = ea; }'
+                f'  /* {a:#x}: stp x29, x30, [sp, #-0x20]! (pause System page: Options state) */')
+    assert w == 0xa9be4ff4, hex(w)  # stp x20, x19, [sp, #-0x20]!
     return ('{ extern int rt_opt_pause_tick(void); int r = rt_opt_pause_tick(); '
             f'if (r == 1) {_reopen_options(gen, a + 4)} '
             'if (r) return; '
-            'uint64_t ea = c->sp - 0x20; ST64(ea, c->x[29]); ST64(ea + 8, c->x[30]); c->sp = ea; }'
-            f'  /* {a:#x}: stp x29, x30, [sp, #-0x20]! (pause System page: Options state) */')
+            'uint64_t ea = c->sp - 0x20; ST64(ea, c->x[20]); ST64(ea + 8, c->x[19]); c->sp = ea; }'
+            f'  /* {a:#x}: stp x20, x19, [sp, #-0x20]! (pause System page: Options state) */')
 
 
 def _dialog_texts(gen, a):
     # The dialog's two-button layout (x0 = dialog, x1 = message, x2 / x3 = left / right button, {char16_t *, u32}
     # each): the quit question's texts
-    assert _word(gen, a) == _sub_sp(0x50), hex(_word(gen, a))
+    w = _word(gen, a)
+    if w == _sub_sp(0x50):
+        return ('{ extern void rt_quit_dialog_texts(uint64_t, uint64_t, uint64_t); '
+                'rt_quit_dialog_texts(c->x[1], c->x[2], c->x[3]); c->sp -= 0x50; }'
+                f'  /* {a:#x}: sub sp, sp, #0x50 (dialog: two-button texts) */')
+    assert w == 0xf81c0ff7, hex(w)  # str x23, [sp, #-0x40]!
     return ('{ extern void rt_quit_dialog_texts(uint64_t, uint64_t, uint64_t); '
-            'rt_quit_dialog_texts(c->x[1], c->x[2], c->x[3]); c->sp -= 0x50; }'
-            f'  /* {a:#x}: sub sp, sp, #0x50 (dialog: two-button texts) */')
+            'rt_quit_dialog_texts(c->x[1], c->x[2], c->x[3]); '
+            'uint64_t ea = c->sp - 0x40; ST64(ea, c->x[23]); c->sp = ea; }'
+            f'  /* {a:#x}: str x23, [sp, #-0x40]! (dialog: two-button texts) */')
 
 
 def _dialog_back(gen, a):
@@ -568,24 +648,39 @@ def _dialog_back(gen, a):
 # the whole "Savage Wind 0.6.0" comes from the runtime instead (runtime/services/fs.c rt_title_version_text).
 def _title_version_text(reg, word):
     def patch(gen, a):
-        assert _word(gen, a) == word, hex(_word(gen, a))  # ldr x2, [x<reg>, #0x108]
+        w = _word(gen, a)
+        if w == word:
+            r, off = reg, 0x108
+        else:
+            assert w == 0xf9400682, hex(w)  # 1.6.0: ldr x2, [x20, #8]
+            r, off = 20, 8
         return ('{ extern uint64_t rt_title_version_text(uint64_t); '
-                f'c->x[2] = rt_title_version_text(LD64(c->x[{reg}] + 0x108)); }}'
-                f'  /* {a:#x}: ldr x2, [x{reg}, #0x108] (the title screen\'s version line) */')
+                f'c->x[2] = rt_title_version_text(LD64(c->x[{r}] + {off:#x})); }}'
+                f'  /* {a:#x}: ldr x2, [x{r}, #{off:#x}] (the title screen\'s version line) */')
     return patch
 
 
 def _frame_wait(gen, a):
-    assert _word(gen, a) == 0xa9bd7bfd, hex(_word(gen, a))  # stp x29, x30, [sp, #-0x30]!
-    return ('{ extern int rt_frame_wait(void); if (rt_frame_wait()) return; '
-            'uint64_t ea = c->sp - 0x30; ST64(ea, c->x[29]); ST64(ea + 8, c->x[30]); c->sp = ea; }'
-            f'  /* {a:#x}: stp x29, x30, [sp, #-0x30]! (frame wait) */')
+    w = _word(gen, a)
+    if w == 0xa9bd7bfd:  # stp x29, x30, [sp, #-0x30]!
+        return ('{ extern int rt_frame_wait(void); if (rt_frame_wait()) return; '
+                'uint64_t ea = c->sp - 0x30; ST64(ea, c->x[29]); ST64(ea + 8, c->x[30]); c->sp = ea; }'
+                f'  /* {a:#x}: stp x29, x30, [sp, #-0x30]! (frame wait) */')
+    assert w == 0xb940a268, hex(w)  # 1.6.0: ldr w8, [x19, #0xa0] (skip loop via cbz w8)
+    assert _word(gen, a + 4) & 0xff00001f == 0x34000008, hex(_word(gen, a + 4))
+    return ('{ extern int rt_frame_wait(void); c->x[8] = rt_frame_wait() ? 0 : LD32(c->x[19] + 0xa0); }'
+            f'  /* {a:#x}: ldr w8, [x19, #0xa0] (frame wait) */')
 
 
 def _vfr_ratio(gen, a):
-    assert _word(gen, a) == 0xb9407a68, hex(_word(gen, a))  # ldr w8, [x19, #0x78]
-    return ('{ extern void rt_vfr_update(uint64_t); rt_vfr_update(c->x[19]); c->x[8] = LD32(c->x[19] + 0x78); }'
-            f'  /* {a:#x}: ldr w8, [x19, #0x78] (VFR: interval ratio) */')
+    w = _word(gen, a)
+    if w == 0xb9407a68:  # ldr w8, [x19, #0x78]
+        return ('{ extern void rt_vfr_update(uint64_t); rt_vfr_update(c->x[19]); c->x[8] = LD32(c->x[19] + 0x78); }'
+                f'  /* {a:#x}: ldr w8, [x19, #0x78] (VFR: interval ratio) */')
+    assert w == 0xb9407808, hex(w)  # 1.6.0: ldr w8, [x0, #0x78] (also reload s1 from [x0 + 0x3c])
+    return ('{ extern void rt_vfr_update(uint64_t); rt_vfr_update(c->x[0]); '
+            'c->v[1] = LD32(c->x[0] + 0x3c); c->x[8] = LD32(c->x[0] + 0x78); }'
+            f'  /* {a:#x}: ldr w8, [x0, #0x78] (VFR: interval ratio) */')
 
 
 def _day_cycle_step(gen, a):
@@ -602,10 +697,15 @@ def _day_cycle_step(gen, a):
 # rt_arrow_gravity: 1 at 30 fps, slow motion left out as on the console).
 
 def _arrow_gravity(gen, a):
-    assert _word(gen, a) == 0xbd410a81, hex(_word(gen, a))  # ldr s1, [x20, #0x108]
-    return ('{ extern float rt_arrow_gravity(uint64_t, float); union { uint32_t u; float f; } g = { .u = (uint32_t)LD32(c->x[20] + 0x108) }; '
-            'g.f = rt_arrow_gravity(c->x[20], g.f); c->v[1] = g.u; }'
-            f'  /* {a:#x}: ldr s1, [x20, #0x108] (arrow gravity) */')
+    w = _word(gen, a)
+    if w == 0xbd410a81:  # ldr s1, [x20, #0x108]
+        return ('{ extern float rt_arrow_gravity(uint64_t, float); union { uint32_t u; float f; } g = { .u = (uint32_t)LD32(c->x[20] + 0x108) }; '
+                'g.f = rt_arrow_gravity(c->x[20], g.f); c->v[1] = g.u; }'
+                f'  /* {a:#x}: ldr s1, [x20, #0x108] (arrow gravity) */')
+    assert w == 0xbd410a63, hex(w)  # ldr s3, [x19, #0x108]
+    return ('{ extern float rt_arrow_gravity(uint64_t, float); union { uint32_t u; float f; } g = { .u = (uint32_t)LD32(c->x[19] + 0x108) }; '
+            'g.f = rt_arrow_gravity(c->x[19], g.f); c->v[3] = g.u; }'
+            f'  /* {a:#x}: ldr s3, [x19, #0x108] (arrow gravity) */')
 
 
 # Experimental glide decay (runtime/hle/framepace.c rt_glide_overspeed_dec). The paraglider's stick-gated update
@@ -737,10 +837,15 @@ def _surf_jump_request(gen, a):
 # to a third of its height above 90 fps. The runtime gives 6 / sqrt(delta frame) on shorter steps (12 at 120).
 
 def _solver_steps(gen, a):
-    assert _word(gen, a) == 0x1e220822, hex(_word(gen, a))  # fmul s2, s1, s2
+    w = _word(gen, a)
+    if w == 0x1e220822:  # fmul s2, s1, s2
+        return ('{ extern float rt_solver_steps(float, float); union { uint32_t u; float f; } d = { .u = (uint32_t)c->v[1] }, '
+                'k = { .u = (uint32_t)c->v[2] }; k.f = rt_solver_steps(d.f, k.f); c->v[2] = k.u; }'
+                f'  /* {a:#x}: fmul s2, s1, s2 (solver microsteps: delta frame x 6) */')
+    assert w == 0x1e230823, hex(w)  # fmul s3, s1, s3
     return ('{ extern float rt_solver_steps(float, float); union { uint32_t u; float f; } d = { .u = (uint32_t)c->v[1] }, '
-            'k = { .u = (uint32_t)c->v[2] }; k.f = rt_solver_steps(d.f, k.f); c->v[2] = k.u; }'
-            f'  /* {a:#x}: fmul s2, s1, s2 (solver microsteps: delta frame x 6) */')
+            'k = { .u = (uint32_t)c->v[3] }; k.f = rt_solver_steps(d.f, k.f); c->v[3] = k.u; }'
+            f'  /* {a:#x}: fmul s3, s1, s3 (solver microsteps: delta frame x 6) */')
 
 
 # Keyframed bodies' turn (runtime/hle/framepace.c rt_kf_angle, #209): the platforms and parts the game moves (a Divine
@@ -835,10 +940,11 @@ def _phys_motion_tick(gen, a):
 # console frames: 0.5 at 30 fps as on the console, and the real frame at any rate (slow motion floored as there).
 
 def _snd_frame_floor(gen, a):
-    assert _word(gen, a) == 0x1e2c1001, hex(_word(gen, a))  # fmov s1, #0.5
+    w = _word(gen, a)
+    assert w in (0x1e2c1001, 0x1e2e1001), hex(w)  # fmov s1, #0.5 (1.9.0) or #1.0 (1.6.0)
     return ('{ extern float rt_snd_frame_floor(void); union { uint32_t u; float f; } m = { .f = rt_snd_frame_floor() }; '
             'c->v[1] = m.u; }'
-            f'  /* {a:#x}: fmov s1, #0.5 (sound frame: floor of the delta frame) */')
+            f'  /* {a:#x}: fmov s1, #{0.5 if w == 0x1e2c1001 else 1.0} (sound frame: floor of the delta frame) */')
 
 
 # The menus' speed (runtime/hle/framepace.c rt_gui_speed): once a frame the game stores its integer interval x 0.5 as
@@ -847,10 +953,15 @@ def _snd_frame_floor(gen, a):
 # FPS++ does on the Wii U (v208 0x03415afc).
 
 def _gui_speed(gen, a):
-    assert _word(gen, a) == 0xbd0b2100, hex(_word(gen, a))  # str s0, [x8, #0xb20]
+    w = _word(gen, a)
+    if w == 0xbd0b2100:  # str s0, [x8, #0xb20]
+        return ('{ extern float rt_gui_speed(float); union { uint32_t u; float f; } s = { .u = (uint32_t)c->v[0] }; '
+                's.f = rt_gui_speed(s.f); ST32(c->x[8] + 0xb20, s.u); }'
+                f'  /* {a:#x}: str s0, [x8, #0xb20] (GUI speed) */')
+    assert w == 0xbd0b22a0, hex(w)  # str s0, [x21, #0xb20]
     return ('{ extern float rt_gui_speed(float); union { uint32_t u; float f; } s = { .u = (uint32_t)c->v[0] }; '
-            's.f = rt_gui_speed(s.f); ST32(c->x[8] + 0xb20, s.u); }'
-            f'  /* {a:#x}: str s0, [x8, #0xb20] (GUI speed) */')
+            's.f = rt_gui_speed(s.f); ST32(c->x[21] + 0xb20, s.u); }'
+            f'  /* {a:#x}: str s0, [x21, #0xb20] (GUI speed) */')
 
 
 # MainShortCut's HoldShortCutBg starts P_Capture_00 transparent and has an alpha jump at frame 1. The screen
@@ -874,20 +985,29 @@ def _quick_menu_capture_alpha(gen, a):
 # (runtime/nvn/output_scale.c rt_persp).
 
 def _persp_matrix(gen, a):
-    assert _word(gen, a) == 0x2d558801, hex(_word(gen, a))  # ldp s1, s2, [x0, #0xac]
+    w = _word(gen, a)
+    if w == 0x2d558801:  # ldp s1, s2, [x0, #0xac]
+        r0, r1 = 1, 2
+    else:
+        assert w == 0x2d558c02, hex(w)  # 1.6.0: ldp s2, s3, [x0, #0xac]
+        r0, r1 = 2, 3
     return ('{ extern void rt_persp(uint64_t, uint32_t *, uint32_t *); uint32_t t = LD32(c->x[0] + 0xac), '
-            'k = LD32(c->x[0] + 0xb0); rt_persp(c->x[0], &t, &k); c->v[1] = t; c->v[2] = k; }'
-            f'  /* {a:#x}: ldp s1, s2, [x0, #0xac] (perspective matrix: tan(fovy / 2), aspect) */')
+            f'k = LD32(c->x[0] + 0xb0); rt_persp(c->x[0], &t, &k); c->v[{r0}] = t; c->v[{r1}] = k; }}'
+            f'  /* {a:#x}: ldp s{r0}, s{r1}, [x0, #0xac] (perspective matrix: tan(fovy / 2), aspect) */')
 
 
 # Frustum projections' matrix (sead's FrustumProjection, its vtable +0x58; 1.8.2 0x7000da18d4): left / right at
 # +0xa8 / +0xac and top / bottom at +0xa0 / +0xa4, each pair loaded twice. Some HUD layers are these (the menus'
 # cursor): a 16:9 one is widened as the perspective ones are (runtime/nvn/output_scale.c rt_frustum).
 
-def _frustum_load(word, regs, what):
+def _frustum_load(word, regs, what, alt=None):
     def patch(gen, a):
-        assert _word(gen, a) == word, hex(_word(gen, a))
-        r0, r1 = regs
+        w = _word(gen, a)
+        if w == word:
+            r0, r1 = regs
+        else:
+            assert alt and w == alt[0], hex(w)
+            r0, r1 = alt[1]
         k = 0 if what == 'lr' else 2
         return ('{ extern void rt_frustum(uint64_t, float *); float f[4]; rt_frustum(c->x[0], f); '
                 f'union {{ float f; uint32_t u; }} p0 = {{ f[{k}] }}, p1 = {{ f[{k + 1}] }}; '
@@ -1798,6 +1918,7 @@ PATCHES = {
     'opt_read': _opt_read,
     'opt_store': _opt_store,
     'opt_reset': _opt_reset,
+    'opt_reset_b': _opt_reset,
     'opt_msg_call': _opt_msg,
     'opt_decide': _opt_decide,
     'opt_update': _opt_tick,
@@ -1855,7 +1976,7 @@ PATCHES = {
     'persp_unproject_y': _persp_unproject_y,
     'persp_unproject_x': _persp_unproject_x,
     'proj_update': _proj_update,
-    'frustum_lr0': _frustum_load(0x2d550001, (1, 0), 'lr'),
+    'frustum_lr0': _frustum_load(0x2d550001, (1, 0), 'lr', alt=(0x2d550400, (0, 1))),
     'frustum_lr1': _frustum_load(0x2d550c02, (2, 3), 'lr'),
     'frustum_tb0': _frustum_load(0x2d540800, (0, 2), 'tb'),
     'frustum_tb1': _frustum_load(0x2d540c02, (2, 3), 'tb'),

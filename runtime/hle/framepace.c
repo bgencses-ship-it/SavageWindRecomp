@@ -378,7 +378,7 @@ void framepace_presented(uint64_t t, bool on_grid) {
     g_grid_streak = on_grid ? g_grid_streak + 1 : 0;
     static int fixed = -1;
     if (fixed < 0) fixed = env_int("SAVAGEWIND_NO_CONTROLLER_STEP", 0);
-    if (!fixed) *(float *)(uintptr_t)CONTROLLER_STEP = g_step * menu_speed_mult();
+    if (!fixed && CONTROLLER_STEP) *(float *)(uintptr_t)CONTROLLER_STEP = g_step * menu_speed_mult();
 }
 
 // The menus' speed: every frame the game sets a GUI speed to its integer interval x 0.5: 1 at 30 fps, 0.5 at 60, and
@@ -600,7 +600,8 @@ float rt_rail_point_radius(float radius) {
 float rt_snd_frame_floor(void) {
     static int keep = -1;
     if (keep < 0) keep = env_int("SAVAGEWIND_SND_FRAME_FLOOR", 1) != 0;
-    return keep && framepace_on() ? 0.5f * g_frame_ratio : 0.5f;
+    float orig = (g_game_version && !strcmp(g_game_version, "1.6.0")) ? 1.0f : 0.5f;
+    return keep && framepace_on() ? 0.5f * g_frame_ratio : orig;
 }
 
 static uint64_t game_frames;  // rt_vfr_update calls: the game's frames (framepace_game_frame)

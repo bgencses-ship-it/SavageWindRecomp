@@ -1215,7 +1215,8 @@ NVN(nvnWindowSetPresentInterval) {
             const char *e = getenv("SAVAGEWIND_MAX_INTERVAL");
             max_iv = e ? atoi(e) : framepace_on() ? 2 : 0;
         }
-        uint32_t *max_field = (uint32_t *)(uintptr_t)(fw + 0x234);
+        uint32_t max_off = (g_game_version && !strcmp(g_game_version, "1.6.0")) ? 0x22cu : 0x234u;
+        uint32_t *max_field = (uint32_t *)(uintptr_t)(fw + max_off);
         if (max_iv > 0 && *max_field > (uint32_t)max_iv) *max_field = (uint32_t)max_iv;
         if (log_ms >= 0) {
             static uint64_t n, last_ns;

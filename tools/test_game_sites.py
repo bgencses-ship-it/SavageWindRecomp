@@ -103,7 +103,7 @@ def main():
     optional_runtime = set(re.findall(r'X\((\w+)\)', header.split('#define GAME_SITES_OPTIONAL(X)')[1].split('typedef struct')[0]))
     check(optional_runtime <= gs.OPTIONAL, 'optional runtime helpers belong to optional pattern groups')
     check(all(gs.compile_pattern(p) for s in gs.SITES if s.pattern
-              for p in ([q for q, _ in s.pattern] if isinstance(s.pattern, list) else [s.pattern])),
+              for p in ([e[0] for e in s.pattern] if isinstance(s.pattern, list) else [s.pattern])),
           'every pattern compiles')
 
     # ---- masks
@@ -146,6 +146,15 @@ def main():
             check(True, '')
         gs.SITES = [gs.Site('fn', 'call', [('d503201f 12345678', 0), (pat, 5)], 0)]  # (a version's own pattern)
         check(gs.resolve(b) == {'fn': 0x7000000100}, 'a list of patterns: the first that finds one place')
+        gs.SITES = [gs.Site('fn', 'call', [('d503201f 12345678', 0), (pat, 0, 'code')], 0)]
+        check(gs.resolve(b) == {'fn': BASE + 0x800}, 'a list of patterns: per-entry kind override')
+        got_off, got_target = 0x2c00, 0x1234
+        z_img = bytearray(a.nso.image)
+        struct.pack_into('<Q', z_img, 0x2a10, 0)
+        z_nso = SimpleNamespace(image=bytes(z_img), text=a.nso.text, data=a.nso.data, size=a.nso.size,
+                                build_id='00' * 16, relocs=[(0x2a10, 1027, 0, got_target)])
+        zm = gs.Main(z_nso)
+        check(zm.target('got', BASE + 0x400 + 4 * 7) == BASE + got_target, 'got: R_AARCH64_RELATIVE addend fallback')
         gs.SITES = [gs.Site('fn', 'code', 'd503201f d503201f', 0)]  # (several places)
         logs = []
         check(gs.resolve(b, {'fn': BASE + 0x800}, logs.append) == {'fn': BASE + 0x800} and logs,
@@ -173,6 +182,8 @@ def main():
 
     # ---- versions
     check(gs.supported_version('cd57b23fa4bbad65' + '0' * 48).name == '1.9.0', '1.9.0 by build id')
+    v160 = gs.supported_version('8e9978d50bdd20b4' + '0' * 48)
+    check(v160 is not None and v160.name == '1.6.0' and v160.supported, '1.6.0 by build id')
     check(gs.supported_version('de0b6ac4efc1dda7f80f6d7598ec7a7d' + '0' * 32) is None, '1.8.2 is no longer known')
     check(gs.supported_version('ff' * 32) is None, 'an unknown build')
     try:
@@ -239,6 +250,46 @@ def main():
         check(False, 'an unlisted shared address accepted')
     except AssertionError:
         check(True, 'an unlisted shared address refused')
+
+    # ---- 1.6.0 patch adapters (synthetic words only)
+    def pcheck(name, words, at_off=0, sites=None):
+        g = SimpleNamespace(base=BASE, nso=SimpleNamespace(image=struct.pack(f'<{len(words)}I', *words)),
+                            sites=sites or {})
+        return patches.PATCHES[name](g, BASE + at_off)
+
+    def refuses(name, words, at_off=0, sites=None):
+        try:
+            pcheck(name, words, at_off, sites)
+        except AssertionError:
+            check(True, f'1.6.0 {name}: mismatched opcode refused')
+        else:
+            check(False, f'1.6.0 {name}: mismatched opcode accepted')
+
+    check('c->sp -= 0xd0;' in pcheck('opt_create_rows', [0xd10343ff]), '1.6.0 opt_create_rows frame')
+    refuses('opt_create_rows', [NOP])
+    reset_code = pcheck('opt_reset', [0xb940698c, NOP, NOP, 0x54000081])
+    check('if (rt_opt_reset(c->x[12])) goto L_700000001c;' in reset_code and
+          'c->x[12] = LD32(c->x[12] + 0x68);' in reset_code, '1.6.0 opt_reset inline goto')
+    refuses('opt_reset', [0xb940698c, NOP, NOP, NOP])
+    decide_words = [0xd100c3ff, 0xa9014ff4, 0xa9027bfd, NOP, 0xf86b79d3, 0x321c07eb]
+    decide_code = pcheck('opt_decide', decide_words, at_off=0x14,
+                         sites={'screen_close': BASE + 0x40, 'screen_open_request': BASE + 0x80})
+    check('rt_opt_decide(c->x[19])' in decide_code and 'c->sp += 0x30; return;' in decide_code and
+          'c->x[19] = LD64(c->sp + 0x18);' in decide_code, '1.6.0 opt_decide frame restore')
+    refuses('opt_decide', [0xd100c3ff, NOP, 0xa9027bfd, NOP, 0xf86b79d3, 0x321c07eb], at_off=0x14,
+            sites={'screen_close': BASE + 0x40, 'screen_open_request': BASE + 0x80})
+    fw_code = pcheck('frame_wait', [0xb940a268, 0x34000048])
+    check('rt_frame_wait() ? 0 : LD32(c->x[19] + 0xa0)' in fw_code and 'return;' not in fw_code,
+          '1.6.0 frame_wait skips wait loop via w8')
+    refuses('frame_wait', [0xb940a268, NOP])
+    vfr_code = pcheck('vfr_ratio', [0xb9407808])
+    check('rt_vfr_update(c->x[0]);' in vfr_code and 'c->v[1] = LD32(c->x[0] + 0x3c);' in vfr_code and
+          'c->x[8] = LD32(c->x[0] + 0x78);' in vfr_code, '1.6.0 vfr_ratio reloads v1')
+    tmsg_160 = pcheck('msg_lookup', [0xf81c0ff7], sites={'title_msg_file': BASE + 0x100, 'opt_msg_file': BASE + 0x200})
+    check('rt_title_msg' in tmsg_160 and 'rt_opt_msg_label' in tmsg_160 and 'ST64(ea, c->x[23])' in tmsg_160,
+          '1.6.0 msg_lookup checks opt_msg_file')
+    tmsg_190 = pcheck('msg_lookup', [0xd10103ff], sites={'title_msg_file': BASE + 0x100})
+    check('rt_opt_msg_label' not in tmsg_190 and 'c->sp -= 0x40;' in tmsg_190, '1.9.0 msg_lookup unchanged')
     print(f'ok: {checks} checks')
 
 

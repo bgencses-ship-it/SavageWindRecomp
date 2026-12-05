@@ -84,6 +84,11 @@ void wr64(uint64_t a, uint64_t v) { *(volatile uint64_t *)(uintptr_t)a = v; }
 const uint32_t SCREEN_OPTIONS = 0x34;
 const uint32_t MENU_OPTIONS_ACTIVE = 0x6a;  // title menu [title_options_state] while its Options button's screen is up
 const uint32_t SCREEN_DIALOG = 0x39, TITLE_AMIIBO_BUTTON = 0x6c;
+bool is_160(void) { return g_game_version && !strcmp(g_game_version, "1.6.0"); }
+uint32_t menu_options_active(void) { return is_160() ? 0x69u : MENU_OPTIONS_ACTIVE; }
+uint32_t title_options_button(void) { return is_160() ? 0x6au : 0x6bu; }
+uint32_t title_amiibo_button(void) { return is_160() ? 0x6bu : TITLE_AMIIBO_BUTTON; }
+uint32_t title_dlc_button(void) { return is_160() ? 0x6cu : 0x6du; }
 #define DIALOG_ANSWER (g_site.dialog_answer)  // the dialog's answer (1.8.2 FUN_7100d46068 takes it)
 const uint32_t DIALOG_NO_ANSWER = 0xd;
 const int GAME_ENTRIES = 14;
@@ -2796,6 +2801,15 @@ extern "C" int rt_opt_msg(uint32_t id, uint64_t out) {
     return 1;
 }
 
+extern "C" int rt_opt_msg_label(uint64_t label, uint64_t out) {
+    const char *l = label ? (const char *)(uintptr_t)rd64(label + 8) : nullptr;
+    if (!l || l[0] < '0' || l[0] > '9') return 0;
+    char *end = nullptr;
+    unsigned long id = strtoul(l, &end, 10);
+    if (!end || *end != '\0' || id < MSG_BASE || id > UINT32_MAX) return 0;
+    return rt_opt_msg((uint32_t)id, out);
+}
+
 // A on a row: 0 the game's handling, 1 close the screen (page change), 2 handled, 3 ask whether to quit
 extern "C" int rt_opt_decide(uint64_t row) {
     const Item *it = item_of_row(row);
@@ -2935,11 +2949,12 @@ extern "C" void rt_title_menu_prepare(void) {
         if (count < 2 || count > 7 || ids < 0x7000000000ull || ids + 4 * count > g_site.main_end || (ids & 3))  // (in main)
             continue;
         bool menu = true;
+        uint32_t lo = is_160() ? 0x68u : 0x69u, hi = is_160() ? 0x6eu : 0x6fu;
         for (uint32_t i = 0; i < count && menu; i++) {
             uint32_t id = rd32(ids + 4 * i);
-            menu = id >= 0x69 && id <= 0x6f && (i == 0 || id > rd32(ids + 4 * i - 4));
+            menu = id >= lo && id <= hi && (i == 0 || id > rd32(ids + 4 * i - 4));
         }
-        if (!menu || rd32(ids + 4 * (count - 1)) != TITLE_DLC_BUTTON) continue;
+        if (!menu || rd32(ids + 4 * (count - 1)) != title_dlc_button()) continue;
         wr32(p, count - 1);
         if (g_ndlc_lists < 8) g_dlc_lists[g_ndlc_lists++] = p;
         n++;
@@ -3035,6 +3050,10 @@ bool is_ach(uint64_t b) {
 }
 
 void title_ach_button(uint64_t menu) {
+    if (!g_game_version || strcmp(g_game_version, "1.9.0")) {
+        g_title_ach = 0;
+        return;
+    }
     uint64_t head = menu + g_site.title_options_state + 0x22c, ach = 0, options = 0;
     if (head != g_title_head) g_title_head = head, g_title_places = 0;
     int n = 0;
@@ -3121,7 +3140,7 @@ extern "C" int rt_opt_title_tick(uint64_t menu) {
     title_ach_button(menu);
     quit_poll();
     title_hide_dlc(menu);
-    if (rd32(menu + g_site.title_options_state) != MENU_OPTIONS_ACTIVE) {  // (the Options button isn't active: next opening, first page)
+    if (rd32(menu + g_site.title_options_state) != menu_options_active()) {  // (the Options button isn't active: next opening, first page)
         g_reopen = g_switching = false;
         return 0;
     }
@@ -3215,22 +3234,23 @@ extern "C" const char *rt_tr(const char *en) { return tr(en); }
 // button is Quit: 1 (the figure is chosen in the overlay's amiibo tab). The Achievements button reads as Options for this press, with
 // its page due.
 extern "C" int rt_title_event(uint32_t id, int new_game) {
-    // new_game: the menu's variant has no Options (Master Mode, or the game's flag): 0x6b is New Game there (#1259)
-    if (new_game && id == TITLE_OPTIONS_BUTTON) return 0;
+    // new_game: the menu's variant has no Options (Master Mode, or the game's flag): 0x6b (1.6.0: 0x6a) is New Game there (#1259)
+    uint32_t opt_btn = title_options_button();
+    if (new_game && id == opt_btn) return 0;
     // Options and Achievements: Savage Wind's menu on its Gameplay / Achievements page, as from the pause menu
     // (rt_pause_button); 2: the title menu does nothing with the press
     bool ach = id == TITLE_ACH_BUTTON && g_title_ach && rd32(g_title_ach + 0x44) == TITLE_ACH_BUTTON;
-    if (!old_ui() && (id == TITLE_OPTIONS_BUTTON || ach)) {
+    if (!old_ui() && (id == opt_btn || ach)) {
         menu_open_page(ach ? 13 : 14);
         return 2;
     }
     if (ach) {  // (the only one)
         g_next_page = P_ACHIEVEMENTS;
         g_switching = g_ach_direct = true;
-        wr32(g_title_ach + 0x44, TITLE_OPTIONS_BUTTON);
+        wr32(g_title_ach + 0x44, opt_btn);
         g_title_pressed = g_title_ach;
     }
-    return id == TITLE_AMIIBO_BUTTON;
+    return id == title_amiibo_button();
 }
 
 // LayoutMsg/Title_00 lookups: "0003" (the amiibo settings button) reads Quit

@@ -38,6 +38,7 @@ def image_size(h):
 # runtime/game_versions.h lists them). Another subsdk in such an ExeFS isn't the game's: a mod or a mod loader copied
 # there (#165). It is left out, and runtime/loader.c skips it the same way.
 GAME_SUBSDKS = {
+    '8e9978d50bdd20b4': ['subsdk0'],  # 1.6.0
     'de0b6ac4efc1dda7': ['subsdk0'],  # 1.8.2
     'cd57b23fa4bbad65': ['subsdk0'],  # 1.9.0
 }

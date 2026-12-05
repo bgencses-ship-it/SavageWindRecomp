@@ -104,8 +104,11 @@ static bool beast_rotating;
 static int beast_hover=-1;
 static bool pointer_test(void) { return getenv("SAVAGEWIND_PC_POINTER_SCRIPT") != NULL; }
 
+static bool is_190(void) {
+    return g_game_version && !strcmp(g_game_version, "1.9.0");
+}
 static bool enabled(void) {
-    return g_settings.pc_cursor;
+    return g_settings.pc_cursor && is_190();
 }
 bool pc_cursor_enabled(void) { return enabled(); }
 extern bool menu_cursor_free(void);
@@ -125,6 +128,11 @@ static void map_release_to_controller(void) {
 }
 
 void pc_cursor_frame(void) {
+    if (!is_190()) {
+        active = dialogue_active = item_message_active = preview_available = quick_wheel_only = rotate_mode = map_canvas_active = false;
+        shop_screen = game_over_screen = dlc_screen = 0;
+        return;
+    }
     // Invalidate cached mouse state even when the pointer is outside the
     // window and the native manager hook has no reason to run this frame.
     if(pointer_gamepad_input)map_release_to_controller();
@@ -635,6 +643,7 @@ static void options_focus(Cpu *c,uint64_t screen,uint64_t row,unsigned kind) {
 }
 // Also used by the dual-row experiment for pad/keyboard column changes.
 void pc_cursor_options_focus(uint64_t screen,uint64_t row,unsigned kind) {
+    if(!enabled())return;
     Cpu *c=kernel_current_cpu();if(c)options_focus(c,screen,row,kind);
 }
 static bool options_pointer(Cpu *c,uint64_t screens,uint64_t bounds) {
@@ -660,7 +669,7 @@ uint64_t pc_cursor_buttons(uint64_t b) {
 // The native text writer also serves non-dialogue UI; only speed up the
 // MessageDialog's own text objects, even while the camera is active. Do not cache guest pointers across frames.
 int rt_dialogue_fast(uint64_t text) {
-    if(g_settings.text_speed!=TEXT_SPEED_FAST||!text||!g_site.screen_mgr)return 0;
+    if(!is_190()||g_settings.text_speed!=TEXT_SPEED_FAST||!text||!g_site.screen_mgr)return 0;
     uint64_t mgr=LD64(g_site.screen_mgr);
     if(!ptr(mgr))return 0;
     uint64_t arr=LD64(mgr+0x30);unsigned count=LD32(mgr+0x28);

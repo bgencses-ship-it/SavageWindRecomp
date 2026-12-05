@@ -45,6 +45,7 @@ MAIN_BASE = 0x7000000000  # (tools/layout.py: main is the first module)
 Version = namedtuple('Version', 'name build_id supported')
 VERSIONS = [
     Version('1.9.0', 'cd57b23fa4bbad65', True),  # (2026-02-17: Thai text on Switch 2; SDK 21.4.1)
+    Version('1.6.0', '8e9978d50bdd20b4', True),  # (2019-04-25: Labo VR update; SDK 7.x)
 ]
 
 Site = namedtuple('Site', 'name kind pattern at')
@@ -81,57 +82,150 @@ SITES = [
     Site('opt_two_help', 'code', 'd100c3ff a9017bfd f90013f3 910043fd aa0003f3 94000000/fc000000 90000009/9f00001f 91000129/ffc003ff', 0),
     Site('opt_two_pane_calc', 'code', 'd10243ff fd0023e8 f9002ff9 a904fbfd a9065ff8 a90757f6 a9084ff4 910123fd 39416008', 0),
     # The Options screen (tools/patches.py; runtime/ui/game_options.mm)
-    Site('opt_create_rows', 'code', 'd10303ff a9067bfd a9076ffc a90867fa a9095ff8 a90a57f6 a90b4ff4 910183fd '
+    Site('opt_create_rows', 'code', [
+        ('d10303ff a9067bfd a9076ffc a90867fa a9095ff8 a90a57f6 a90b4ff4 910183fd '
          '90000008/9f00001f b9400118/ffc003ff', 0),
-    Site('opt_row_init_flag_type', 'code', '94000000/fc000000 b9006a60 aa1303e0 94000000/fc000000 aa1303e0 '
+        ('d10343ff a9076ffc a90867fa a9095ff8 a90a57f6 a90b4ff4 a90c7bfd 910303fd '
+         '90000008/9f00001f b9400116/ffc003ff', 0),
+    ], 0),
+    Site('opt_row_init_flag_type', 'code', [
+        ('94000000/fc000000 b9006a60 aa1303e0 94000000/fc000000 aa1303e0 '
          '52800021 94000000/fc000000 a9424ff4', 0),
-    Site('gdt_flag_type', 'call', '94000000/fc000000 b9006a60 aa1303e0 94000000/fc000000 aa1303e0 52800021 '
+        ('94000000/fc000000 b9006b00 aa1803e0 94000000/fc000000 320003e1 aa1803e0 '
+         '94000000/fc000000 eb1b02bf', 0),
+    ], 0),
+    Site('gdt_flag_type', 'call', [
+        ('94000000/fc000000 b9006a60 aa1303e0 94000000/fc000000 aa1303e0 52800021 '
          '94000000/fc000000 a9424ff4', 0),
-    Site('opt_row_redraw', 'call', 'aa1303e0 52800021 94000000/fc000000 a9424ff4 a9417bfd 9100c3ff d65f03c0', 2),
-    Site('opt_read', 'code', 'a9bd7bfd f9000bf5 a9024ff4 910003fd 90000008/9f00001f 91000108/ffc003ff b9405009 '
-         'b940010a', 0),
-    Site('opt_store', 'code', '90000008/9f00001f 91000108/ffc003ff b9405009 b940010a 6b09015f f9400508 5280060a '
+        ('94000000/fc000000 b9006b00 aa1803e0 94000000/fc000000 320003e1 aa1803e0 '
+         '94000000/fc000000 eb1b02bf', 0),
+    ], 0),
+    Site('opt_row_redraw', 'call', [
+        ('aa1303e0 52800021 94000000/fc000000 a9424ff4 a9417bfd 9100c3ff d65f03c0', 2),
+        ('94000000/fc000000 eb1b02bf 54000001/ff00001f 90000008/9f00001f b9400114/ffc003ff '
+         '90000008/9f00001f 91000108/ffc003ff f9001be8', 0),
+    ], 0),
+    Site('opt_read', 'code', [
+        ('a9bd7bfd f9000bf5 a9024ff4 910003fd 90000008/9f00001f 91000108/ffc003ff b9405009 b940010a', 0),
+        ('d10183ff a90167fa a9025ff8 a90357f6 a9044ff4 a9057bfd 910143fd '
+         '90000008/9f00001f 91000108/ffc003ff b9805009', 0),
+    ], 0),
+    Site('opt_store', 'code', [
+        ('90000008/9f00001f 91000108/ffc003ff b9405009 b940010a 6b09015f f9400508 5280060a '
          '1a9f8129 9b2a2121', 0),
-    Site('opt_table', 'ref', '90000008/9f00001f 91000108/ffc003ff b9405009 b940010a 6b09015f f9400508 5280060a '
+        ('f81d0ff5 a9014ff4 a9027bfd 910083fd 90000008/9f00001f 91000108/ffc003ff b9805009 b940010a', 0),
+    ], 0),
+    Site('opt_table', 'ref', [
+        ('90000008/9f00001f 91000108/ffc003ff b9405009 b940010a 6b09015f f9400508 5280060a '
          '1a9f8129 9b2a2121', 1),
-    Site('opt_reset', 'code', 'b9406808 7100051f 54000000/ff00001f 35000008/ff00001f 90000008/9f00001f '
+        ('90000008/9f00001f 91000108/ffc003ff b9805009 b940010a f9400508 321c07eb 9b0b212b '
+         '6b09015f 9a888173', 1),
+    ], 0),
+    Site('opt_reset', 'code', [
+        ('b9406808 7100051f 54000000/ff00001f 35000008/ff00001f 90000008/9f00001f '
          '90000009/9f00001f 91000129/ffc003ff f9400108/ffc003ff', 0),
+        ('b940698c 3400000c/ff00001f 7100059f 54000001/ff00001f f947f6ec 3970698d '
+         '3710000d/fff8001f 6b08015f', 0),
+    ], 0),
+    Site('opt_reset_b', 'code',
+         'b940698c 7100059f 54000000/ff00001f 3500000c/ff00001f f947f6ec 3970698d 3710000d/fff8001f 6b08015f', 0),
     Site('opt_msg_call', 'code', '94000000/fc000000 910023e2 aa1403e0 aa1303e1 94000000/fc000000 a9554ff4 a95457fc '
          'a9537bfd', 0),
-    Site('msg_lookup', 'call', '94000000/fc000000 910023e2 aa1403e0 aa1303e1 94000000/fc000000 a9554ff4 a95457fc '
-         'a9537bfd', 0),
-    Site('opt_decide', 'code', 'd100c3ff a9017bfd a9024ff4 910043fd 90000009/9f00001f 91000129/ffc003ff b9405008 '
-         'b940012a 5280060b', 0),
-    Site('opt_update', 'code', 'd10103ff a9017bfd a90257f6 a9034ff4 910043fd 5286d288/fffff2ff aa0003f3 8b080015', 0),
-    Site('opt_back_call', 'code', '94000000/fc000000 f9401e68 b9403909 121e7929 b9003909 90000008/9f00001f '
-         '91000108/ffc003ff f9400108', 0),
+    Site('opt_msg_file', 'ref',
+         '90000000/9f00001f 91000000/ffc003ff 910063e1 910023e2 f90007ff b90013ff 94000000/fc000000 f9400e61 '
+         '90000002/9f00001f 91000042/ffc003ff 12800005 910023e3 aa1303e0 aa1f03e4 94000000/fc000000 '
+         '34000000/ff00001f 39424268 36000008/fff8001f f9400e61 aa1303e0 94000000/fc000000 a9547bfd', 1),
+    Site('msg_lookup', 'call', [
+        ('94000000/fc000000 910023e2 aa1403e0 aa1303e1 94000000/fc000000 a9554ff4 a95457fc a9537bfd', 0),
+        ('94000000/fc000000 f9400e61 90000002/9f00001f 91000042/ffc003ff 12800005 910023e3 aa1303e0 aa1f03e4 '
+         '94000000/fc000000 34000000/ff00001f 39424268 36000008/fff8001f f9400e61 aa1303e0 '
+         '94000000/fc000000 a9547bfd', 0),
+    ], 0),
+    Site('opt_decide', 'code', [
+        ('d100c3ff a9017bfd a9024ff4 910043fd 90000009/9f00001f 91000129/ffc003ff b9405008 b940012a 5280060b', 0),
+        ('321c07eb b9805268 9b0b290b 6b08013f 9a8a8169 b9401129 7100053f 54000000/ff00001f', 0),
+    ], 0),
+    Site('opt_update', 'code', [
+        ('d10103ff a9017bfd a90257f6 a9034ff4 910043fd 5286d288/fffff2ff aa0003f3 8b080015', 0),
+        ('d10303ff fd0033e8 f90037fb a90767fa a9085ff8 a90957f6 a90a4ff4 a90b7bfd 9102c3fd 5286d7a8', 0),
+    ], 0),
+    Site('opt_back_call', 'code', [
+        ('94000000/fc000000 f9401e68 b9403909 121e7929 b9003909 90000008/9f00001f 91000108/ffc003ff f9400108', 0),
+        ('f9401e68 b9403909 121e7929 b9003909 90000008/9f00001f f9400108/ffc003ff f9403108 9000000a/9f00001f', 0),
+    ], 0),
     Site('screen_back', 'call', '94000000/fc000000 f9401e68 b9403909 121e7929 b9003909 90000008/9f00001f '
          '91000108/ffc003ff f9400108', 0),
-    Site('screen_open_request', 'call', '94000000/fc000000 90000008/9f00001f f9400108/ffc003ff f9400108 b9402909 '
-         'f9401908 7100d53f 52803509', 0),
-    Site('screen_open', 'code', 'a9be7bfd a9014ff4 910003fd aa0003f4 390a001f/ffff1fff b940c000 2a0103f3 '
-         '94000000/fc000000', 0),
-    Site('screen_close', 'call', '94000000/fc000000 52800028 0a330100 a9414ff4 a8c27bfd d65f03c0', 0),
-    Site('screen_mgr', 'ref', '90000008/9f00001f 91000108/ffc003ff f9400108 b9402909 f9401908 7100913f 52802409 '
-         '9a9f8129', 1),
-    Site('pause_options_update', 'code', 'a9be7bfd a9014ff4 910003fd 90000008/9f00001f aa0003f3 f9400108/ffc003ff '
+    Site('screen_open_request', 'call', [
+        ('94000000/fc000000 90000008/9f00001f f9400108/ffc003ff f9400108 b9402909 f9401908 7100d53f 52803509', 0),
+        ('b9363e68 94000000/fc000000 90000008/9f00001f f9400108/ffc003ff b9402909 f9401908 7100d13f 52803409', 1),
+    ], 0),
+    Site('screen_open', 'code', [
+        ('a9be7bfd a9014ff4 910003fd aa0003f4 390a001f/ffff1fff b940c000 2a0103f3 94000000/fc000000', 0),
+        ('390a401f 90000009/9f00001f b980c008 f9400129/ffc003ff b4000009/ff00001f 90000009/9f00001f '
+         'b9800129/ffc003ff 7100053f 5400000b/ff00001f 9000000b/9f00001f f940016b/ffc003ff aa1f03ea b940016c '
+         '6b08019f 54000000/ff00001f 9100054a 9100316b eb09015f 5400000b/ff00001f 14000000/fc000000 79452409 '
+         '121a7929 79052409 39c3f409 6b01013f 5400000c/ff00001f 3903f401 f9401409 b940292a f940192b '
+         '6b08015f 9a9f810a f86a796a b940392b f9402129 3943f14a 6b08017f 9a9f8108 3828692a d65f03c0 '
+         '90000009/9f00001f b980c008 f9400129/ffc003ff b4000009/ff00001f', 0),
+    ], 0),
+    Site('screen_close', 'call', [
+        ('94000000/fc000000 52800028 0a330100 a9414ff4 a8c27bfd d65f03c0', 0),
+        ('6b08017f 9a9f8108 3828692a d65f03c0 90000009/9f00001f b980c008 f9400129/ffc003ff b4000009/ff00001f '
+         '90000009/9f00001f b9800129/ffc003ff 7100053f 5400000b/ff00001f', 4, 'code'),
+    ], 0),
+    Site('screen_mgr', 'ref', [
+        ('90000008/9f00001f 91000108/ffc003ff f9400108 b9402909 f9401908 7100913f 52802409 9a9f8129', 1),
+        ('b9363e68 94000000/fc000000 90000008/9f00001f f9400108/ffc003ff b9402909 f9401908 7100d13f 52803409', 3),
+    ], 0),
+    Site('pause_options_update', 'code', [
+        ('a9be7bfd a9014ff4 910003fd 90000008/9f00001f aa0003f3 f9400108/ffc003ff '
          'f9400108 b9402909 f9401908 7100d13f 52803409 9a9f8129 f8696914 94000000/fc000000 b4000014/ff00001f '
          'f9400288 aa0003e1 aa1403e0 f9400908 d63f0100 36000000/fff8001f 394a0688/ffff1fff', 0),
-    Site('opt_screen_rows', 'imm', 'b9400008/ffc003ff 7100051f 5400000b/ff00001f f95b5009/fffff3ff f9400120 '
+        ('a9be4ff4 a9017bfd 910043fd 90000008/9f00001f f9400108/ffc003ff b9402909 f9401908 7100d13f 52803409 '
+         '9a9f8129 f8696914 90000008/9f00001f 91000108/ffc003ff 08dffd08 aa0003f3 36000008/fff8001f '
+         'b4000014/ff00001f f9400288 f9400908 90000001/9f00001f 91000021/ffc003ff aa1403e0 d63f0100 '
+         '36000000/fff8001f 394a4688', 0),
+    ], 0),
+    Site('opt_screen_rows', 'imm', [
+        ('b9400008/ffc003ff 7100051f 5400000b/ff00001f f95b5009/fffff3ff f9400120 '
          'b940500a 6b01015f 54000000/ff00001f 91002129 f1000508 54000001/ff00001f d65f03c0 52800021', 0),
+        ('b9b69a68 34000008/ff00001f 90000009/9f00001f f9400129/ffc003ff 5289870a 72a000ca b86a6929 f95b5273', 0),
+    ], 0),
     # the game's two-button dialog (Quit asks with it)
-    Site('dialog_texts', 'code', 'd10143ff a9017bfd f90013f7 a90357f6 a9044ff4 910043fd d2800b49 5286d888/fffffcff', 0),
-    Site('dialog_back', 'code', 'f959c100/ffffc3ff b4000000/ff00001f a9414ff4 2a1f03e1 a8c27bfd 14000000/fc000000 '
-         'f9400268 aa1303e0', 0),
-    Site('dialog_answer', 'ref', '90000008/9f00001f 528001a9 aa0003f3 b9000109/ffc003ff 94000000/fc000000 aa0003e1 '
+    Site('dialog_texts', 'code', [
+        ('d10143ff a9017bfd f90013f7 a90357f6 a9044ff4 910043fd d2800b49 5286d888/fffffcff', 0),
+        ('f81c0ff7 a90157f6 a9024ff4 a9037bfd 9100c3fd d2800b29 5286d888 1e2e1000', 0),
+    ], 0),
+    Site('dialog_back', 'code', [
+        ('f959c100/ffffc3ff b4000000/ff00001f a9414ff4 2a1f03e1 a8c27bfd 14000000/fc000000 f9400268 aa1303e0', 0),
+        ('f959dd00 b4000000/ff00001f a9417bfd f84207f3 14000000/fc000000 f9400268 f9401902 12800001', 0),
+    ], 0),
+    Site('dialog_answer', 'ref', [
+        ('90000008/9f00001f 528001a9 aa0003f3 b9000109/ffc003ff 94000000/fc000000 aa0003e1 '
          'aa1303e0 94000000/fc000000', 3),
+        ('90000008/9f00001f 528001a9 b9000109/ffc003ff f940480d 9102200a aa0003f3 eb0a01bf '
+         '54000000/ff00001f', 2),
+    ], 0),
     # the title screen menu
-    Site('title_update', 'code', 'a9bb7bfd a90167fc 910003fd a9025ff8 a90357f6 a9044ff4 d107c3ff 5286c208/fffff2ff', 0),
-    Site('title_button', 'code', 'd10183ff a9037bfd f90023f5 a9054ff4 9100c3fd b9404434 aa0003f3 94000000/fc000000', 0),
-    Site('title_options_state', 'imm', 'b9400268/ffc003ff 5101a508 7100191f 54000008/ff00001f 90000009/9f00001f '
+    Site('title_update', 'code', [
+        ('a9bb7bfd a90167fc 910003fd a9025ff8 a90357f6 a9044ff4 d107c3ff 5286c208/fffff2ff', 0),
+        ('a9ba6ffc a90167fa a9025ff8 a90357f6 a9044ff4 a9057bfd 910143fd d10803ff 5286c748', 0),
+    ], 0),
+    Site('title_button', 'code', [
+        ('d10183ff a9037bfd f90023f5 a9054ff4 9100c3fd b9404434 aa0003f3 94000000/fc000000', 0),
+        ('d10183ff a90357f6 a9044ff4 a9057bfd 910143fd 90000016/9f00001f b9404435 f94002c8/ffc003ff', 0),
+    ], 0),
+    Site('title_options_state', 'imm', [
+        ('b9400268/ffc003ff 5101a508 7100191f 54000008/ff00001f 90000009/9f00001f '
          '91000129/ffc003ff 1000000a/9f00001f 3868692b', 0),
-    Site('title_msg_file', 'ref', 'f9000549 90000009/9f00001f 91000129/ffc003ff 9000000a/9f00001f '
+        ('b9363e68 94000000/fc000000 90000008/9f00001f f9400108/ffc003ff b9402909 f9401908 7100d13f 52803409', 0),
+    ], 0),
+    Site('title_msg_file', 'ref', [
+        ('f9000549 90000009/9f00001f 91000129/ffc003ff 9000000a/9f00001f '
          'f900015f/ffc003ff a9002d28 a8c17bfd d65f03c0', 2),
+        ('90000008/9f00001f 91000108/ffc003ff 9000000a/9f00001f 9000000b/9f00001f '
+         '9100016b/ffc003ff f900015f/ffc003ff a9002d09 a8c17bfd', 1),
+    ], 0),
     # the pause menu's System page: its button handler (buttons 0x4d..0x53; the seventh, 0x53, is Achievements)
     Site('pause_button', 'code', 'b9404428 51013508 7100191f 54000009/ff00001f d65f03c0 d10183ff a9037bfd f90023f5', 0),
     # ... and where its setup reads whether to add a seventh button (0x53, the Nintendo Switch 2 Edition upgrade, made
@@ -148,8 +242,11 @@ SITES = [
     # ... and the message files' search by label (x0 = file, x1 = label, x8 = {char16_t *, u32 length}), which the
     # layouts' texts go through: that button's text
     Site('msg_find', 'code', 'a9bd7bfd a90157f6 a9024ff4 910003fd aa0003f4 f9400400 aa0803f3 94000000/fc000000', 0),
-    Site('title_version_format', 'ref', '90000001/9f00001f 91000021/ffc003ff d103c3a0 94000000/fc000000 '
+    Site('title_version_format', 'ref', [
+        ('90000001/9f00001f 91000021/ffc003ff d103c3a0 94000000/fc000000 '
          'f9400294/ffffffdf b940da88 35000008/ff00001f 90000001/9f00001f', 1),
+        ('f9400682 90000001/9f00001f 91000021/ffc003ff 910063e0 94000000/fc000000 f9400fe8 f9400d08 910063e0', 2),
+    ], 0),
     # BOTW's streaming Yaz0 decoder: its entry and its return (tools/patches.py; runtime/hle/yaz0.c)
     Site('yaz0_stream', 'code', 'a9bd7bfd f9000bf5 a9024ff4 910003fd 39406808 2a0203f4 aa0103f5 aa0003f3', 0),
     Site('yaz0_stream_ret', 'code', 'd65f03c0 7100869f 54000003/ff00001f b9400e68 35000008/ff00001f 12800000 '
@@ -157,34 +254,83 @@ SITES = [
     # frame rate (runtime/hle/framepace.c, runtime/nvn/objects.c)
     # the title screen's version line (tools/patches.py _title_version_text): the load of System/Version.txt's string
     # for "Ver.%s", at the title's start and at its refresh
-    Site('title_version_text_a', 'code', 'f9408682 90000001/9f00001f 91024821 910063e0 94000000/fc000000', 0),
-    Site('title_version_text_b', 'code', 'f94086a2 90000001/9f00001f 91024821 d103c3a0 94000000/fc000000', 0),
-    Site('frame_wait', 'code', 'a9bd7bfd f9000bf5 a9024ff4 910003fd 91078014 aa0003f3 aa1403e0 94000000/fc000000', 0),
-    Site('frame_loop_interval_ret', 'code', 'f9400268 aa1303e0 f9409908 d63f0100 14000000/fc000000 1100052a '
-         '14000000/fc000000 2a0903e1', 4),
-    Site('vfr_ratio', 'code', 'b9407a68 7100051f 5400000b/ff00001f 2a1f03f4 f9404269 6b14011f 1a9f8288 bd403e60', 0),
+    Site('title_version_text_a', 'code', [
+        ('f9408682 90000001/9f00001f 91024821 910063e0 94000000/fc000000', 0),
+        ('f9400682 90000001/9f00001f 91000021/ffc003ff 910063e0 94000000/fc000000 f9400fe8 f9400d08 910063e0', 0),
+    ], 0),
+    Site('title_version_text_b', 'code', [
+        ('f94086a2 90000001/9f00001f 91024821 d103c3a0 94000000/fc000000', 0),
+        ('f9400682 90000001/9f00001f 91000021/ffc003ff 910423e0 94000000/fc000000 f94522b4 b940d288 34000008/ff00001f', 0),
+    ], 0),
+    Site('frame_wait', 'code', [
+        ('a9bd7bfd f9000bf5 a9024ff4 910003fd 91078014 aa0003f3 aa1403e0 94000000/fc000000', 0),
+        ('b940a268 34000008/ff00001f 91078274 aa1403e0 94000000/fc000000 b940a268 7100091f 54000003/ff00001f', 0),
+    ], 0),
+    Site('frame_loop_interval_ret', 'code', [
+        ('f9400268 aa1303e0 f9409908 d63f0100 14000000/fc000000 1100052a 14000000/fc000000 2a0903e1', 4),
+        ('b9423668 b9423a69 7100051f b9023268 b9023669 5400000b/ff00001f b9022a68 f9400268', 0),
+    ], 0),
+    Site('vfr_ratio', 'code', [
+        ('b9407a68 7100051f 5400000b/ff00001f 2a1f03f4 f9404269 6b14011f 1a9f8288 bd403e60', 0),
+        ('b9407808 7100051f 5400000b/ff00001f 9000000b/9f00001f bd400162/ffc003ff 1e2e1000 aa1f03e9 320003ea', 0),
+    ], 0),
     # the menus' speed (tools/patches.py _gui_speed): the frame interval x 0.5 stored as the GUI speed
     # perspective projections' matrix (tools/patches.py _persp_matrix): the load of tan(fovy / 2) and the aspect ratio
-    Site('persp_matrix', 'code', 'bd409800 1e2c1003 52b7f008 2d558801 1e202800 2d569404', 3),
-    Site('persp_matrix_offset', 'code', 'bd409800 1e2c1003 52b7f008 2d558801 1e202800 2d569404', 5),
+    Site('persp_matrix', 'code', [
+        ('bd409800 1e2c1003 52b7f008 2d558801 1e202800 2d569404', 3),
+        ('2d558c02 1e220822 2d569404 b900043f f800c03f 1e230843 1e240864 1e200863', 0),
+    ], 0),
+    Site('persp_matrix_offset', 'code', [
+        ('bd409800 1e2c1003 52b7f008 2d558801 1e202800 2d569404', 5),
+        ('2d569404 b900043f f800c03f 1e230843 1e240864 1e200863 1e200840 1e233886', 0),
+    ], 0),
     # frustum projections' matrix (tools/patches.py _frustum_matrix): its four loads of left / right and top / bottom
-    Site('frustum_lr0', 'code', '2d550001 52b7f008 bd409802 b900043f 1e213800 1e2e1001 1e222842 1e201820', 0),
-    Site('frustum_lr1', 'code', '2d550001 52b7f008 bd409802 b900043f 1e213800 1e2e1001 1e222842 1e201820', 10),
-    Site('frustum_tb0', 'code', '2d550001 52b7f008 bd409802 b900043f 1e213800 1e2e1001 1e222842 1e201820', 15),
-    Site('frustum_tb1', 'code', '2d550001 52b7f008 bd409802 b900043f 1e213800 1e2e1001 1e222842 1e201820', 23),
+    Site('frustum_lr0', 'code', [
+        ('2d550001 52b7f008 bd409802 b900043f 1e213800 1e2e1001 1e222842 1e201820', 0),
+        ('2d550400 1e203820 1e2e1001 1e201820 bd409802 1e222842 1e200842 b900043f', 0),
+    ], 0),
+    Site('frustum_lr1', 'code', [
+        ('2d550001 52b7f008 bd409802 b900043f 1e213800 1e2e1001 1e222842 1e201820', 10),
+        ('2d550c02 b9000c3f 1e232842 1e220803 bd000823 2d540800 b900103f 1e223800', 0),
+    ], 0),
+    Site('frustum_tb0', 'code', [
+        ('2d550001 52b7f008 bd409802 b900043f 1e213800 1e2e1001 1e222842 1e201820', 15),
+        ('2d540800 b900103f 1e223800 bd409802 1e201820 1e222842 1e220802 bd001422', 0),
+    ], 0),
+    Site('frustum_tb1', 'code', [
+        ('2d550001 52b7f008 bd409802 b900043f 1e213800 1e2e1001 1e222842 1e201820', 23),
+        ('2d540c02 b9001c3f 1e232842 1e220803 bd001823 2d530800 f900103f 1e203840', 0),
+    ], 0),
     # projections' update (tools/patches.py _proj_update): the load of the matrix's dirty flag
-    Site('proj_update', 'code', '39402008 aa0003f3 34000268 f9400268 91003261 aa1303e0 f9402d08 d63f0100', 0),
+    Site('proj_update', 'code', [
+        ('39402008 aa0003f3 34000268 f9400268 91003261 aa1303e0 f9402d08 d63f0100', 0),
+        ('39402008 aa0203f5 aa0103f3 aa0003f6 34000008/ff00001f f94002c8 f9402d08 910032d4', 0),
+    ], 0),
     # perspective projections' screen position to camera position (tools/patches.py _persp_unproject): the loads of
     # tan(fovy / 2) (y) and of it with the aspect ratio (x)
-    Site('persp_unproject_y', 'code', 'bd409800 f900003f 1e201004 1e214000 bd000820 bd409800 bd40ac01 bd400442', 6),
-    Site('persp_unproject_x', 'code', 'bd409800 f900003f 1e201004 1e214000 bd000820 bd409800 bd40ac01 bd400442', 18),
+    Site('persp_unproject_y', 'code', [
+        ('bd409800 f900003f 1e201004 1e214000 bd000820 bd409800 bd40ac01 bd400442', 6),
+        ('bd40ac01 bd40b803 bd400442 1e232863 1e210800 1e2c1001 1e210805 1e232842', 0),
+    ], 0),
+    Site('persp_unproject_x', 'code', [
+        ('bd409800 f900003f 1e201004 1e214000 bd000820 bd409800 bd40ac01 bd400442', 18),
+        ('2d558c02 1e220805 bd40b402 1e2308a0 1e210803 bd400041 1e222842 1e222821', 0),
+    ], 0),
     # TimeMgr's clock step in OnlyUpdateTimeOfDay and normal mode, respectively.
-    Site('day_cycle_time_only', 'code', '90000008/9f00001f bd40c668 f9400108/ffc003ff f9400100 94000000/fc000000 '
-         'bd40ba61 52a87688 1f000500', 1),
-    Site('day_cycle_normal', 'code', '90000008/9f00001f bd40c668 f9400108/ffc003ff f9400100 94000000/fc000000 '
+    Site('day_cycle_time_only', 'code', [
+        ('90000008/9f00001f bd40c668 f9400108/ffc003ff f9400100 94000000/fc000000 bd40ba61 52a87688 1f000500', 1),
+        ('bd40c668 b94c3500 94000000/fc000000 b4000000/ff00001f 51000400 14000000/fc000000 39453668 34000008/ff00001f', 0),
+    ], 0),
+    Site('day_cycle_normal', 'code', [
+        ('90000008/9f00001f bd40c668 f9400108/ffc003ff f9400100 94000000/fc000000 '
          '1e200908 bd40ba60 52800028 39053e68', 1),
+        ('bd40c668 b94c3500 94000000/fc000000 b4000000/ff00001f 51000400 14000000/fc000000 52a82e08 b90002e8', 0),
+    ], 0),
     # arrows' fall (tools/patches.py _arrow_gravity): the load of the gravity added to an arrow's velocity per update
-    Site('arrow_fall_gravity', 'code', 'bd410a81 1e212849 bd410e81 1e21280a 94000000/fc000000 36000000/fff8001f f9404288 2d400500', 0),
+    Site('arrow_fall_gravity', 'code', [
+        ('bd410a81 1e212849 bd410e81 1e21280a 94000000/fc000000 36000000/fff8001f f9404288 2d400500', 0),
+        ('bd410a63 1e232842 bd410e63 1e232800 1e27d003 1e230824 1e260088 bd011261', 0),
+    ], 0),
     # Experimental glide decay (tools/patches.py _glide_overspeed_dec): the paraglider's stick-gated update subtracts
     # its OverSpeedDec parameter from velocity +0x181c / +0x1824 once per guest update, with no time step. The first
     # three words are identical at both sites; the store word tells them apart. `at` 2 is the fsub at +8.
@@ -213,13 +359,21 @@ SITES = [
     # AI message send to an actor link whose actor may be null (1.9.0 0x7000bbb670; #1130)
     Site('stale_actor_ai_msg', 'code', 'f942f834 3900501f f9400415 b4000015/ff00001f aa0003f6 2a0203f3 f84106c8 f9400908 d63f0100 f94002a8 aa0003e3 12000264 aa1503e0 aa1403e1 f9400905', 0),
     # the physics step's solver microsteps (tools/patches.py _solver_steps): the delta frame times 6
-    Site('phys_solver_steps', 'code', '1e231002 1e3c1004 f9401a68 1e2c1009 1e220822 f9400108 1e202048 f9400514', 4),
+    Site('phys_solver_steps', 'code', [
+        ('1e231002 1e3c1004 f9401a68 1e2c1009 1e220822 f9400108 1e202048 f9400514', 4),
+        ('1e230823 1e202068 1e3c1004 1e2c1008 1e24ad04 1e242863 1e380069 1e220123', 0),
+    ], 0),
     # Havok's deactivation at the console's pace (tools/patches.py _phys_tick, _phys_motion_tick): the world step's
     # deactivation counter (+0x3ef; the single-threaded and the multithreaded simulation) and each body's (hkpMotion +0xd;
     # the integration of islands without constraints and with them)
-    Site('phys_tick', 'code', '394fbd0a 11000549 1100154a 390fbd09 1200094a 3500000a/ff00001f 394fb50a 5200014a '
+    Site('phys_tick', 'code', [
+        ('394fbd0a 11000549 1100154a 390fbd09 1200094a 3500000a/ff00001f 394fb50a 5200014a '
          '390fb50a 1200092a 3500000a/ff00001f 394fb50a 521f014a 390fb50a 12000d29 35000009/ff00001f 394fb909 320003ea '
          '4b090149 390fb909 390fbd1f d503201f', 0),
+        ('394fbd0a 11000549 1100154a 390fbd09 1200094a 3500000a/ff00001f 394fb50a 5200014a '
+         '390fb50a 1200092a 3500000a/ff00001f 394fb50a 521f014a 390fb50a 12000d29 35000009/ff00001f 394fb909 320003ea '
+         '4b090149 390fb909 390fbd1f 90000008/9f00001f', 0),
+    ], 0),
     Site('phys_tick_mt', 'code', '394fbd0a 11000549 1100154a 390fbd09 1200094a 3500000a/ff00001f 394fb50a 5200014a '
          '390fb50a 1200092a 3500000a/ff00001f 394fb50a 521f014a 390fb50a 12000d29 35000009/ff00001f 394fb909 320003ea '
          '4b090149 390fb909 390fbd1f f9400a60', 0),
@@ -239,10 +393,14 @@ SITES = [
     Site('kf_angle', 'code', '0e612800 0e0e3c08 0e040d00 0f3f5400 0ea0a800 6e180400 4e221c00 6e211c00 3c9983a0 '
          '94000000/fc000000 3cd883a6 1e2008c0', 9),
     # the sound system's frame (tools/patches.py _snd_frame_floor): the delta frame, at least 0.5, its timers' step
-    Site('snd_frame_floor', 'code', '1e2c1001 1e212000 1e204c28 94000000/fc000000 b4000000/ff00001f bd415660 '
-         'aa0003f4 7e21d800', 0),
-    Site('gui_speed', 'code', 'bd0b2100 94000000/fc000000 f9400260 94000000/fc000000 52800020 94000000/fc000000 '
-         'a9414ff4 a8c27bfd', 0),
+    Site('snd_frame_floor', 'code', [
+        ('1e2c1001 1e212000 1e204c28 94000000/fc000000 b4000000/ff00001f bd415660 aa0003f4 7e21d800', 0),
+        ('1e2e1001 1e214800 90000008/9f00001f f9400108/ffc003ff b4000008/ff00001f f9401d08 b4000008/ff00001f b9415669', 0),
+    ], 0),
+    Site('gui_speed', 'code', [
+        ('bd0b2100 94000000/fc000000 f9400260 94000000/fc000000 52800020 94000000/fc000000 a9414ff4 a8c27bfd', 0),
+        ('bd0b22a0 90000014/9f00001f f9400288/ffc003ff b4000008/ff00001f 2a1f03e0 94000000/fc000000 f9424a75 52802028', 0),
+    ], 0),
     # MainShortCut's HoldShortCutBg: repair P_Capture_00's alpha after a fractional opening frame (#173).
     Site('quick_menu_capture_alpha', 'code', 'f9400268/ffc003ff bd405100 1e202008 54000000/ff00001f '
          'bd402100 1e2e1001 1e212000 54000001/ff00001f 90000001/9f00001f 91000021/ffc003ff '
@@ -257,17 +415,33 @@ SITES = [
     # the wait for the ground (tools/patches.py _tp_gate): is the map around Link not loaded yet? (the world pauses for it)
     Site('tp_gate', 'code', 'd10283ff fd002be8 f90037f9 a905fbfd a9075ff8 a90857f6 a9094ff4 910163fd '
          '90000016/9f00001f', 0),
-    Site('pause_state', 'ref', '90000013/9f00001f b9400268/ffc003ff 35000008/ff00001f 90000008/9f00001f '
+    Site('pause_state', 'ref', [
+        ('90000013/9f00001f b9400268/ffc003ff 35000008/ff00001f 90000008/9f00001f '
          'b9400108/ffc003ff 35000008/ff00001f b9400268/ffc003ff 34000008/ff00001f', 1),
-    Site('event_mgr', 'ref', '9000000d/9f00001f 910001ad/ffc003ff f94001a0 aa1703e1 94000000/fc000000 aa1703e0 '
+        ('90000008/9f00001f b9400108/ffc003ff 7100111f 54000000/ff00001f d102e3a8 91005108 '
+         '90000015/9f00001f 910002b5/ffc003ff', 1),
+    ], 0),
+    Site('event_mgr', 'ref', [
+        ('9000000d/9f00001f 910001ad/ffc003ff f94001a0 aa1703e1 94000000/fc000000 aa1703e0 '
          '2a1f03e1 94000000/fc000000', 1),
+        ('90000008/9f00001f f9400108/ffc003ff 529a5709 72a00029 f8696908 b5000008/ff00001f '
+         '90000008/9f00001f f9400116/ffc003ff', 1),
+    ], 0),
     Site('controller_step', 'got', '90000008/9f00001f aa1f03f5 f9400108/ffc003ff 52800036 bd400108 b9411668 '
          '1ad522d8 8b150a77', 2),
     # (test tools only: the clock probe)
-    Site('player_info', 'ref', '90000008/9f00001f 91000108/ffc003ff f9400100 b4000000/ff00001f 94000000/fc000000 '
+    Site('player_info', 'ref', [
+        ('90000008/9f00001f 91000108/ffc003ff f9400100 b4000000/ff00001f 94000000/fc000000 '
          '7100001f 5400000c/ff00001f 91314260', 1),
-    Site('world_mgr', 'ref', '90000008/9f00001f 91000108/ffc003ff f9400108 b4000008/ff00001f b946b908 7100051f '
+        ('90000008/9f00001f f9400113/ffc003ff b4000013/ff00001f f9403268 b4000008/ff00001f '
+         'bd586d08 14000000/fc000000 1e2703e8', 1),
+    ], 0),
+    Site('world_mgr', 'ref', [
+        ('90000008/9f00001f 91000108/ffc003ff f9400108 b4000008/ff00001f b946b908 7100051f '
          '54000001/ff00001f a9bf7bfd', 1),
+        ('90000014/9f00001f f9400295/ffc003ff aa0003fa f90077e0 b4000015/ff00001f f9400f93 '
+         'b4000013/ff00001f aa1a03e0', 1),
+    ], 0),
     # the noise setter (tools/patches.py _silent_link; runtime/assists.c): a (object, channel, value) for one of
     # an actor's four noise channels, channel 1 being the one whistling and the sounds like it go through
     Site('silent_link', 'code', '51000429 91006008 7100053f 540000c8/ff00001f 8b214908 bd400101 1e202020 '
@@ -768,6 +942,22 @@ OPTIONAL_GROUPS = [
     ('game_gamedata_work',),
     ('game_gamedata_heap', 'game_save_area'),
     ('mat_texture_get', 'mat_texture_override'),
+    ('opt_msg_call',),
+    ('opt_msg_file',),
+    ('opt_reset_b',),
+    ('screen_back',),
+    ('dialogue_fast_tick', 'dialogue_reveal'),
+    ('glide_overspeed_dec_181c', 'glide_overspeed_dec_1824', 'glide_overspeed_add_181c', 'glide_overspeed_add_1824'),
+    ('controller_step',),
+    ('silent_link',),
+    ('enemy_hp_numbers',),
+    ('hero_soul_wind',),
+    ('hero_soul_fire',),
+    ('hero_soul_electric',),
+    ('hero_soul_water',),
+    ('rune_no_cd_bomb', 'rune_no_cd_stasis'),
+    ('place_count_read', 'place_travel', 'place_icon'),
+    ('map_clear_rate',),
 ]
 OPTIONAL = {n for g in OPTIONAL_GROUPS for n in g}
 
@@ -1074,6 +1264,66 @@ KNOWN = {
         'main_data': 0x7001b7a000,
         'main_end': 0x7001e98000,
     },
+    '1.6.0': {
+        'opt_create_rows': 0x700119e580,
+        'opt_row_init_flag_type': 0x700119eec8,
+        'gdt_flag_type': 0x7001639680,
+        'opt_row_redraw': 0x70011a17f0,
+        'opt_read': 0x70011a2190,
+        'opt_store': 0x70011a1610,
+        'opt_table': 0x7002cbab70,
+        'opt_reset': 0x700119fb60,
+        'opt_reset_b': 0x700119fbec,
+        'opt_msg_file': 0x7002cba8c0,
+        'msg_lookup': 0x700123dea0,
+        'opt_decide': 0x70011a0de8,
+        'opt_update': 0x700119f2b0,
+        'opt_back_call': 0x70011a026c,
+        'screen_open_request': 0x700121d770,
+        'screen_open': 0x7001a375e0,
+        'screen_close': 0x7001a37680,
+        'screen_mgr': 0x7002cc2490,
+        'pause_options_update': 0x700110d1f0,
+        'opt_screen_rows': 0x3698,
+        'dialog_texts': 0x70011f3480,
+        'dialog_back': 0x70011f1d7c,
+        'dialog_answer': 0x7002bafd18,
+        'title_update': 0x70011fcd10,
+        'title_button': 0x70011fdf90,
+        'title_options_state': 0x363c,
+        'title_msg_file': 0x7002cbd2f8,
+        'title_version_format': 0x7002680a10,
+        'title_version_text_a': 0x70011fc8f8,
+        'title_version_text_b': 0x70011fd110,
+        'frame_wait': 0x700124f204,
+        'frame_loop_interval_ret': 0x7001614924,
+        'vfr_ratio': 0x7001c01224,
+        'gui_speed': 0x7001852304,
+        'day_cycle_time_only': 0x7001a82b08,
+        'day_cycle_normal': 0x7001a82b4c,
+        'arrow_fall_gravity': 0x7000115504,
+        'phys_solver_steps': 0x7001c9c95c,
+        'phys_tick': 0x7002069ce0,
+        'phys_tick_mt': 0x700209a30c,
+        'phys_motion_tick': 0x700209381c,
+        'phys_motion_tick_c': 0x700209468c,
+        'snd_frame_floor': 0x7001c59fac,
+        'persp_matrix': 0x70012718bc,
+        'persp_matrix_offset': 0x70012718c4,
+        'persp_unproject_y': 0x7001271998,
+        'persp_unproject_x': 0x70012719c8,
+        'proj_update': 0x70012713f0,
+        'frustum_lr0': 0x7001271fc0,
+        'frustum_lr1': 0x7001271fe4,
+        'frustum_tb0': 0x7001271ff8,
+        'frustum_tb1': 0x7001272018,
+        'pause_state': 0x7002ccfc14,
+        'event_mgr': 0x7002cc56d8,
+        'player_info': 0x7002ca1140,
+        'world_mgr': 0x7002ce1e30,
+        'main_data': 0x7002a6d000,
+        'main_end': 0x7002d66000,
+    },
 }
 
 
@@ -1232,7 +1482,13 @@ class Main:
             else:
                 raise SiteError(f'{a:#x}: no ADRP for x{lo[1]} above it')
         if kind == 'got':
-            return self.base + struct.unpack_from('<Q', self.nso.image, v - self.base)[0]
+            off = v - self.base
+            val = struct.unpack_from('<Q', self.nso.image, off)[0]
+            if not val:
+                if not hasattr(self, '_rel_addends'):
+                    self._rel_addends = {o: add for o, t, _, add in getattr(self.nso, 'relocs', ()) if t == 1027}
+                val = self._rel_addends.get(off, 0)
+            return self.base + val
         return v
 
     def locate(self, s):
@@ -1242,10 +1498,12 @@ class Main:
         if s.kind == 'end':
             return self.base + self.nso.size, 1
         hits = []
-        for p, at in s.pattern if isinstance(s.pattern, list) else [(s.pattern, s.at)] if s.pattern else []:
+        for entry in (s.pattern if isinstance(s.pattern, list) else [(s.pattern, s.at)] if s.pattern else []):
+            p, at = entry[0], entry[1]
+            kind = entry[2] if len(entry) > 2 else s.kind
             hits = self.find(p)
             if len(hits) == 1:
-                return self.target(s.kind, hits[0] + 4 * at), 1
+                return self.target(kind, hits[0] + 4 * at), 1
         return None, len(hits)
 
     def text_words(self, a, n):
